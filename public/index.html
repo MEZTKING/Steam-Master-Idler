@@ -271,7 +271,7 @@
 	.viewtabs button.active { border-color: var(--accent); color: var(--accent-2); background: var(--panel); }
 	.viewtabs .badge { font-size: 11px; font-weight: 600; margin-left: 4px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: #fff; }
 	/* tools */
-	#tools { display: grid; gap: 20px; max-width: 860px; }
+	#tools { display: grid; gap: 20px; max-width: 1000px; }
 	.tool-desc { padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted); }
 	.switch { display: flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--text); cursor: pointer; font-weight: 600; }
 	.switch input { width: 34px; height: 18px; appearance: none; border-radius: 99px; background: var(--border); position: relative; cursor: pointer; margin: 0; transition: background .15s; }
@@ -685,10 +685,12 @@
 					</div>
 					<div class="actions">
 						<button class="primary" id="ss-upload-now" title="Upload everything waiting now, even if the game is still running">⇪ Upload now</button>
+						<button id="ss-pick-held" class="hidden primary">Pick which to upload</button>
 						<button id="ss-upload-older" class="hidden">Upload older screenshots</button>
 						<button id="ss-check" title="Compare with what's really on Steam (your Steam Cloud), including screenshots you uploaded in the Steam app">🔎 Find screenshots missing from Steam</button>
 						<button id="ss-open">Open screenshots folder</button>
 						<a class="btn big" id="ss-library" target="_blank" rel="noopener">View on Steam ↗</a>
+						<button id="ss-unskip" class="hidden" title="Screenshots you chose not to upload. Puts them back on the list to pick from.">Show skipped</button>
 						<span class="error" id="ss-error"></span>
 					</div>
 				</div>
@@ -969,7 +971,7 @@
 </main>
 
 <dialog id="ss-picker" class="big">
-	<h2><span>Choose older screenshots to upload</span><button class="small" id="pk-close" title="Close">✕</button></h2>
+	<h2><span id="pk-title">Choose older screenshots to upload</span><button class="small" id="pk-close" title="Close">✕</button></h2>
 	<div class="pk-bar">
 		<select id="pk-game"><option value="">All games</option></select>
 		<button class="small" id="pk-all">Select all</button>
@@ -980,6 +982,7 @@
 	<div class="pk-body" id="pk-body"><div class="empty">Loading your screenshots…</div></div>
 	<div class="pk-foot">
 		<span id="pk-count" class="muted">Nothing selected</span>
+		<label id="pk-skip-wrap" class="muted hidden" title="Off: the ones you don't pick stay on the list for later"><input type="checkbox" id="pk-skip-rest" checked> Don't upload the ones I didn't pick</label>
 		<span class="spacer" style="flex:1"></span>
 		<span class="error" id="pk-error"></span>
 		<button id="pk-cancel">Cancel</button>
@@ -1085,6 +1088,17 @@
 				<small>Minimizing or closing the window keeps idling in the tray. Off: closing quits.</small></span></label>
 			<label class="opt desk"><input type="checkbox" data-k="freeMemoryInTray"><span>Free memory while in the tray
 				<small>Closes the window completely while it's in the tray, so only the idler itself keeps running (saves about 100 MB). Opening it again takes a second.</small></span></label>
+			<label class="opt desk"><input type="checkbox" data-k="startAtLogin"><span>Start Kettle when I log in
+				<small>Starts quietly in the tray, without opening the window, so idling and the screenshot uploader just run.</small></span></label>
+			<label class="opt desk"><input type="checkbox" data-k="liteMode"><span>Lite mode (use less memory)
+				<small>Turns off graphics acceleration and trims the window's memory. The app looks the same. Takes effect the next time Kettle starts.</small></span></label>
+			<label class="opt desk" style="align-items:center;flex-wrap:wrap;gap:6px">Interface size
+				<select data-s="uiScale">
+					<option value="auto">Automatic (bigger in big windows)</option>
+					<option value="0.8">80%</option><option value="0.9">90%</option><option value="1">100%</option><option value="1.1">110%</option>
+					<option value="1.25">125%</option><option value="1.5">150%</option><option value="1.75">175%</option><option value="2">200%</option>
+				</select>
+				<small class="muted" style="flex-basis:100%">Ctrl + and Ctrl − also change it, Ctrl 0 goes back to automatic.</small></label>
 			<label class="opt"><input type="checkbox" data-k="darkTheme"><span>Dark theme</span></label>
 			<label class="opt"><input type="checkbox" data-k="showUsername"><span>Show Steam username of signed-in user</span></label>
 			<label class="opt desk"><input type="checkbox" data-k="preventSleep"><span>Prevent computer from sleeping while idling</span></label>
@@ -1303,6 +1317,11 @@ function fillSettings() {
 	document.querySelectorAll('#settings input[type=radio]').forEach((el) => { el.checked = c[el.name] === el.value; });
 	$('#diag-version').textContent = S.version ? `v${S.version}` : '';
 	document.querySelectorAll('#settings [data-n]').forEach((el) => { el.value = c[el.dataset.n]; });
+	document.querySelectorAll('#settings select[data-s]').forEach((el) => {
+		const v = String(c[el.dataset.s] ?? 'auto');
+		if (![...el.options].some((o) => o.value === v)) el.add(new Option(`${Math.round(+v * 100)}%`, v));
+		if (document.activeElement !== el) el.value = v;
+	});
 	$('#opt-takeover').classList.toggle('hidden', c.idleMethod === 'steamApp');   // only for the idler's own login
 	$('#opt-devverbose').classList.toggle('hidden', !c.devMode);
 	document.querySelectorAll('#settings .desk').forEach((el) => el.classList.toggle('hidden', !S.desktop));
@@ -1321,6 +1340,7 @@ async function setPref(patch) {
 $('#settings').addEventListener('change', (e) => {
 	const el = e.target;
 	if (el.dataset.n) return setPref({ [el.dataset.n]: Math.max(1, parseInt(el.value, 10) || 1) });
+	if (el.dataset.s) return setPref({ [el.dataset.s]: el.value === 'auto' ? 'auto' : +el.value });
 	if (el.dataset.k === 'darkTheme') setPref({ theme: el.checked ? 'dark' : 'light' });
 	else if (el.dataset.k) setPref({ [el.dataset.k]: el.checked });
 	else if (el.type === 'radio') setPref({ [el.name]: el.value });
@@ -1804,12 +1824,17 @@ TOOL_RENDER.screenshots = (t) => {
 		: t.waiting && t.running.length ? `✔ Watching. ${t.waiting} screenshot(s) will upload when you close ${t.running.map((g) => g.name).join(', ')}.`
 		: t.waiting && !t.canDetectGame ? `✔ Watching. ${t.waiting} screenshot(s) will upload once you've taken none for 10 minutes (the game you play can't be seen while idling through the Steam app).`
 		: t.waiting ? `✔ Watching. ${t.waiting} screenshot(s) about to upload.`
+		: t.held ? `✔ Watching. ${t.held} screenshot(s) missing from Steam are waiting for you to pick which to upload.`
 		: t.running.length ? `✔ Watching. Playing ${t.running.map((g) => g.name).join(', ')}; new screenshots upload when you close it.`
 		: '✔ Watching for new screenshots.';
 	$('#ss-upload-now').disabled = t.busy || !t.pending || S.status !== 'loggedIn';
 	$('#ss-upload-older').classList.toggle('hidden', !t.backlog);
 	$('#ss-upload-older').textContent = `Choose from ${t.backlog} older screenshot${t.backlog === 1 ? '' : 's'}…`;
 	$('#ss-upload-older').disabled = t.busy;
+	$('#ss-pick-held').classList.toggle('hidden', !t.held);
+	$('#ss-pick-held').textContent = `Pick which to upload (${t.held || 0} found missing)…`;
+	$('#ss-unskip').classList.toggle('hidden', !t.skipped);
+	$('#ss-unskip').textContent = `Show ${t.skipped || 0} skipped`;
 	$('#ss-open').classList.toggle('hidden', !S.desktop || !t.folder);
 	$('#ss-library').classList.toggle('hidden', !t.libraryUrl);
 	if (t.libraryUrl) $('#ss-library').href = t.libraryUrl;
@@ -1866,7 +1891,14 @@ $('#ss-when').onchange = (e) => act('screenshots', 'settings', { when: e.target.
 $('#ss-privacy').onchange = (e) => act('screenshots', 'settings', { privacy: e.target.value }, null, '#ss-error');
 $('#ss-steamdir').onchange = (e) => act('screenshots', 'settings', { steamDir: e.target.value }, null, '#ss-error');
 $('#ss-upload-now').onclick = (e) => act('screenshots', 'upload-now', {}, e.target, '#ss-error');
-$('#ss-upload-older').onclick = () => openPicker();
+$('#ss-upload-older').onclick = () => openPicker('older');
+$('#ss-pick-held').onclick = () => openPicker('held');
+$('#ss-unskip').onclick = async (e) => {
+	e.target.disabled = true;
+	try { await toolApi('screenshots', 'unskip', {}); await openPicker('held'); }
+	catch (err) { $('#ss-error').textContent = err.message; }
+	finally { e.target.disabled = false; poll(); }
+};
 
 // ----- picker for older screenshots -----
 let pkGames = [];               // [{ appid, game, icon, shots: [{ key, name, takenAt, size }] }]
@@ -1875,20 +1907,28 @@ const PK_PAGE = 60;             // thumbnails shown per game before "Show more"
 const pkShown = new Map();      // appid -> how many shown
 let pkPreviewKey = null;
 const imgUrl = (key, full) => `/api/tools/screenshots/image?key=${encodeURIComponent(key)}${full ? '&full=1' : ''}`;
-async function openPicker() {
+// mode 'older': screenshots from before the uploader was on; 'held': what "Find missing" found, on hold until you pick
+let pkMode = 'older';
+async function openPicker(mode = 'older', appid = '') {
+	pkMode = mode;
 	pkSel.clear(); pkShown.clear();
 	$('#pk-error').textContent = '';
+	$('#pk-title').textContent = mode === 'held' ? 'Screenshots missing from Steam: pick which to upload' : 'Choose older screenshots to upload';
+	$('#pk-skip-wrap').classList.toggle('hidden', mode !== 'held');
 	$('#pk-body').innerHTML = '<div class="empty">Loading your screenshots…</div>';
-	$('#ss-picker').showModal();
-	try { pkGames = (await api('/api/tools/screenshots/older')).games; }
+	if (!$('#ss-picker').open) $('#ss-picker').showModal();
+	try { pkGames = (await api(`/api/tools/screenshots/${mode}`)).games; }
 	catch (e) { $('#pk-body').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
 	$('#pk-game').innerHTML = '<option value="">All games</option>' + pkGames.map((g) => `<option value="${g.appid}">${esc(g.game)} (${g.shots.length})</option>`).join('');
+	$('#pk-game').value = pkGames.some((g) => String(g.appid) === String(appid)) ? String(appid) : '';
+	// what "Find missing" found starts selected (only the picked game's, when opened for one): untick what you don't want
+	if (mode === 'held') for (const g of pkGames) if (!appid || String(g.appid) === String(appid)) for (const x of g.shots) pkSel.add(x.key);
 	pkRender();
 }
 const pkVisibleGames = () => pkGames.filter((g) => !$('#pk-game').value || String(g.appid) === $('#pk-game').value);
 function pkRender() {
 	const games = pkVisibleGames();
-	$('#pk-body').innerHTML = !pkGames.length ? '<div class="empty">No older screenshots waiting. Everything is on Steam already.</div>'
+	$('#pk-body').innerHTML = !pkGames.length ? `<div class="empty">${pkMode === 'held' ? 'Nothing waiting for you to pick.' : 'No older screenshots waiting. Everything is on Steam already.'}</div>`
 		: games.map((g) => {
 			const n = pkShown.get(g.appid) || PK_PAGE;
 			const sel = g.shots.filter((x) => pkSel.has(x.key)).length;
@@ -1908,10 +1948,14 @@ function pkRender() {
 }
 function pkCount() {
 	const n = pkSel.size;
+	const nShown = pkVisibleGames().reduce((a, g) => a + g.shots.filter((x) => pkSel.has(x.key)).length, 0);
 	const games = new Set([...pkSel].map((k) => k.split('/')[0])).size;
 	$('#pk-count').textContent = n ? `${n} screenshot${n === 1 ? '' : 's'} from ${games} game${games === 1 ? '' : 's'} selected` : 'Nothing selected';
-	$('#pk-upload').disabled = !n;
-	$('#pk-upload').textContent = n ? `Upload ${n} as ${$('#ss-privacy').selectedOptions[0]?.text.replace(/ \(.*/, '') || 'Private'}` : 'Upload';
+	const total = pkVisibleGames().reduce((a, g) => a + g.shots.length, 0);
+	const skipRest = pkMode === 'held' && $('#pk-skip-rest').checked && total > nShown;
+	$('#pk-upload').disabled = !n && !skipRest;
+	$('#pk-upload').textContent = (n ? `Upload ${n} as ${$('#ss-privacy').selectedOptions[0]?.text.replace(/ \(.*/, '') || 'Private'}` : skipRest ? '' : 'Upload')
+		+ (skipRest ? `${n ? ', skip' : 'Skip'} ${total - nShown}` : '');
 }
 function pkToggle(key, on) {
 	if (on) pkSel.add(key); else pkSel.delete(key);
@@ -1943,6 +1987,7 @@ $('#pk-body').addEventListener('change', (e) => {
 	}
 });
 $('#pk-game').onchange = pkRender;
+$('#pk-skip-rest').onchange = pkCount;
 $('#pk-all').onclick = () => { for (const g of pkVisibleGames()) for (const x of g.shots) pkSel.add(x.key); pkRender(); };
 $('#pk-none').onclick = () => { for (const g of pkVisibleGames()) for (const x of g.shots) pkSel.delete(x.key); pkRender(); };
 const pkClose = () => { $('#pk-preview').classList.add('hidden'); $('#ss-picker').close(); };
@@ -1951,7 +1996,16 @@ $('#pk-cancel').onclick = pkClose;
 $('#pk-upload').onclick = async (e) => {
 	const keys = [...pkSel];
 	e.target.disabled = true;
-	try { await toolApi('screenshots', 'upload-older', { keys }); pkClose(); }
+	try {
+		if (pkMode === 'held') {
+			const all = pkVisibleGames().flatMap((g) => g.shots.map((x) => x.key));   // only skip from the games shown
+			const skip = $('#pk-skip-rest').checked ? all.filter((k) => !pkSel.has(k)) : [];
+			await toolApi('screenshots', 'pick', { upload: keys, skip });
+		} else {
+			await toolApi('screenshots', 'upload-older', { keys });
+		}
+		pkClose();
+	}
 	catch (err) { $('#pk-error').textContent = err.message; e.target.disabled = false; }
 	poll();
 };
@@ -1984,7 +2038,7 @@ $('#ss-check').onclick = async (e) => {
 	e.target.disabled = true;
 	e.target.textContent = '🔎 Checking Steam…';
 	$('#ss-error').textContent = '';
-	try { ssCheck = await toolApi('screenshots', 'check-steam', {}); ssRenderCheck(); }
+	try { ssCheck = await toolApi('screenshots', 'check-steam', {}); ssRenderCheck(); if (ssCheck.held) openPicker('held'); }
 	catch (err) { $('#ss-error').textContent = err.message; }
 	finally { e.target.disabled = false; e.target.textContent = '🔎 Find screenshots missing from Steam'; poll(); }
 };
@@ -1993,24 +2047,18 @@ function ssRenderCheck() {
 	const el = $('#ss-check-result');
 	el.classList.toggle('hidden', !r);
 	if (!r) return;
-	const older = r.games.flatMap((g) => g.older);
 	el.innerHTML = `<h3 class="tool-sub">Missing from Steam <button class="linkish" id="ss-check-hide">Hide</button></h3>
 		<div class="hint" style="padding:0 16px 8px">${r.local.toLocaleString()} screenshots on this PC, ${r.cloudFiles.toLocaleString()} files in your Steam Cloud.
 			${r.found ? `${r.found} were already on Steam (uploaded earlier or in the Steam app) and are now counted as uploaded. ` : ''}
 			${r.missing ? `<b>${r.missing}</b> aren't on Steam yet.` : '<b>Everything is on Steam.</b>'}</div>
 		${r.games.map((g) => `<div class="row">${iconHtml(libGame(g.appid)?.icon)}<div class="name">${esc(g.game)}</div>
-			${g.older.length ? `<span class="tag bad">${g.older.length} older, not uploaded</span>` : ''}${g.waiting ? `<span class="tag">${g.waiting} waiting in the uploader</span>` : ''}
-			${g.older.length ? `<button class="small" data-up-game="${g.appid}">Upload these ${g.older.length}</button>` : ''}</div>`).join('')}
-		${older.length > 1 && r.games.filter((g) => g.older.length).length > 1 ? `<div class="actions" style="padding:0 16px 12px"><button class="primary" id="ss-up-missing">⇪ Upload all ${older.length} missing</button></div>` : ''}`;
+			<span class="tag bad">${g.missingCount} not on Steam</span>
+			<button class="small" data-pick-game="${g.appid}">Pick…</button></div>`).join('')}
+		${r.missing ? `<div class="actions" style="padding:0 16px 12px"><button class="primary" id="ss-pick-missing">Pick which of the ${r.missing} to upload…</button>
+			<span class="muted">Nothing is uploaded until you pick.</span></div>` : ''}`;
 	$('#ss-check-hide').onclick = () => { ssCheck = null; ssRenderCheck(); };
-	const upload = async (keys, btn) => {
-		btn.disabled = true;
-		try { const q = await toolApi('screenshots', 'upload-older', { keys }); btn.textContent = `✔ ${q.queued} queued`; }
-		catch (err) { $('#ss-error').textContent = err.message; btn.disabled = false; }
-		poll();
-	};
-	el.querySelectorAll('[data-up-game]').forEach((b) => { b.onclick = () => upload(r.games.find((g) => String(g.appid) === b.dataset.upGame).older, b); });
-	const all = $('#ss-up-missing'); if (all) all.onclick = () => upload(older, all);
+	el.querySelectorAll('[data-pick-game]').forEach((b) => { b.onclick = () => openPicker('held', b.dataset.pickGame); });
+	const all = $('#ss-pick-missing'); if (all) all.onclick = () => openPicker('held');
 }
 
 $('#ss-open').onclick = () => act('screenshots', 'open-folder', {}, null, '#ss-error');

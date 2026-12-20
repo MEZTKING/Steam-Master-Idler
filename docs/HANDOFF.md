@@ -41,7 +41,7 @@ An Electron desktop app, also available for Android, plus a CLI.
 
 | Tool id | What it does |
 |---|---|
-| screenshots | Auto-uploads screenshots to Steam Cloud as Private after the game closes. Game by game, oldest first. Checks Steam Cloud before sending. "Find missing" finds older screenshots that never uploaded. Upload queue view. |
+| screenshots | Auto-uploads screenshots to Steam Cloud as Private after the game closes. Game by game, oldest first. Checks Steam Cloud before sending. "Find missing" puts what's missing on hold (`state.held`) and opens a picker; picked ones are queued, unpicked ones can be skipped (`state.skipped`). Upload queue view. Notifies when an upload starts and when each game is done. |
 | gallery | Screenshot manager: like/dislike, backups, trash, remove from Steam. Import with resize to Steam's limits. |
 | launch | Several launch-option configs per game plus a Default. Writes `localconfig.vdf` while Steam is closed: right away, by restarting Steam, or once you close Steam yourself. |
 | achievements | Achievement manager (SAM-like): read the schema, then unlock or lock achievements. |
@@ -61,6 +61,11 @@ App-wide features:
 - Settings backup and sync to a Google Drive, OneDrive, Dropbox or iCloud folder. The Steam password
   and sign-in token are never included.
 - First-run welcome screen.
+- Desktop memory and scale (in `src/main.js`): *Lite mode* (`liteMode`, before `app.whenReady`: no hardware
+  acceleration, smaller renderer heap, GC + cache clear when the window is destroyed); *Start Kettle when I
+  log in* (`startAtLogin`: login item on Windows/macOS, `~/.config/autostart/kettle.desktop` on Linux; the OS
+  setting is read back into the config at start); *Interface size* (`uiScale`: `'auto'` or a zoom factor,
+  applied with `webContents.setZoomFactor`; auto = window size / 1400 × 850, between 1 and 2).
 
 ## Code map
 - `src/main.js`: Electron shell.
@@ -84,7 +89,7 @@ App-wide features:
   - `cards.js`: the card idler's badge-page parsing.
   - `updater.js`, `settings-sync.js`, `debuglog.js`.
 - `src/mobile.js`, `android/`: the Android build (Node runtime in a WebView). `src/cli.js`: the CLI.
-- `tests/`: 44 node:test tests with a fake Steam. Run them with `npm test` (about 5 s).
+- `tests/`: 45 node:test tests with a fake Steam. Run them with `npm test` (about 5 s).
 - `docs/TESTING.md`: checklist for testing with a real Steam account.
 - `scripts/make-icons.js`: `npm run icons` renders every icon from `assets/src/icon.svg`.
 

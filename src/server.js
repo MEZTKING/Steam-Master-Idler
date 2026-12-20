@@ -68,6 +68,9 @@ const config = Object.assign({
 	showUsername: true,
 	minimizeToTray: true,  // desktop app only
 	freeMemoryInTray: true, // desktop app only: close the window fully while it's in the tray
+	liteMode: true,        // desktop app only: no GPU process, smaller page memory (applies on the next start)
+	startAtLogin: false,   // desktop app only: start hidden in the tray when you log in (main.js keeps it in step)
+	uiScale: 'auto',       // desktop app only: 'auto' (grows with big windows) or a zoom factor, 0.5 to 3
 	devMode: false,        // Developer tab: live log + system info
 	devVerbose: false,     // ...including every Steam message (memory only)
 	onboarded: false,      // the first-run "what do you want Kettle to do?" screen was shown
@@ -967,7 +970,7 @@ function applySettings(body) {
 		log(viaApp() ? 'Idling through the Steam app on this PC.' : "Idling with the idler's own Steam login.");
 		if (session) { session.lastSent = null; helperErrors.clear(); applyGames(false, true); }
 	}
-	for (const k of ['onboarded', 'syncAuto', 'devMode', 'devVerbose', 'checkUpdates', 'autoUpdate', 'betaUpdates', 'playedOnly', 'showUsername', 'minimizeToTray', 'freeMemoryInTray', 'preventSleep', 'shutdownWhenDone', 'autoTakeover']) {
+	for (const k of ['onboarded', 'syncAuto', 'devMode', 'devVerbose', 'checkUpdates', 'autoUpdate', 'betaUpdates', 'playedOnly', 'showUsername', 'minimizeToTray', 'freeMemoryInTray', 'liteMode', 'startAtLogin', 'preventSleep', 'shutdownWhenDone', 'autoTakeover']) {
 		if (k in body) config[k] = !!body[k];
 	}
 	if ('playedMinutes' in body) config.playedMinutes = Math.max(1, Math.min(6000, parseInt(body.playedMinutes, 10) || 1));
@@ -983,6 +986,10 @@ function applySettings(body) {
 	}
 	if (CARD_ORDERS.includes(body.cardOrder)) { config.cardOrder = body.cardOrder; if (session) applyGames(); }
 	if (body.theme === 'dark' || body.theme === 'light') config.theme = body.theme;
+	if ('uiScale' in body) {
+		const z = parseFloat(body.uiScale);
+		config.uiScale = body.uiScale === 'auto' || !Number.isFinite(z) ? 'auto' : Math.round(Math.min(3, Math.max(0.5, z)) * 100) / 100;
+	}
 	events.emit('config', config);
 	if ('maxConcurrent' in body) config.maxConcurrent = Math.min(STEAM_MAX_GAMES, Math.max(1, parseInt(body.maxConcurrent, 10) || STEAM_MAX_GAMES));
 	if (body.games) config.games = cleanGames(body.games);
@@ -1409,7 +1416,7 @@ process.on('unhandledRejection', (err) => debugLog.write('error', 'unhandled rej
 
 const getConfig = () => config;
 
-module.exports = { start, stop, events, isIdling, getConfig, DATA_DIR };
+module.exports = { start, stop, events, isIdling, getConfig, applySettings, DATA_DIR };
 
 if (require.main === module) {
 	start().catch((err) => { console.error(err.message); process.exit(1); });
