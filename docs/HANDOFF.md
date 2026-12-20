@@ -7,7 +7,7 @@ updated after the **v1.13.0** release (2026-12-20).
 - **Repository:** https://github.com/MEZTKING/Steam-Master-Idler. The repo name is unchanged; the
   app has been called **Kettle** since v1.11.0.
 - **Default branch:** `main`. Every change so far went through a PR and was merged with rebase.
-  - PR #1 to #9 cover v1.7.0 to v1.13.0.
+  - PR #1 to #10 cover v1.7.0 to v1.13.0.
   - The last work branch was `feature/fervent-heisenberg-c0dtrv`.
 - **Latest release:** v1.13.0, https://github.com/MEZTKING/Steam-Master-Idler/releases/tag/v1.13.0
   - Windows: Setup .exe and Portable .exe
