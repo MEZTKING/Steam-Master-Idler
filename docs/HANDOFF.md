@@ -66,6 +66,8 @@ App-wide features:
   log in* (`startAtLogin`: login item on Windows/macOS, `~/.config/autostart/kettle.desktop` on Linux; the OS
   setting is read back into the config at start); *Interface size* (`uiScale`: `'auto'` or a zoom factor,
   applied with `webContents.setZoomFactor`; auto = window size / 1400 × 850, between 1 and 2).
+- Window size, position and maximized state are saved to `window.json` in the data folder (`savedBounds` /
+  `saveBounds` in `src/main.js`); a position that's on no connected screen is dropped.
 
 ## Code map
 - `src/main.js`: Electron shell.
