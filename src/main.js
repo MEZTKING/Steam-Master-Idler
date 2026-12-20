@@ -75,12 +75,38 @@ let url = null;
 let quitting = false;
 let trayHintShown = false;
 
+// The window opens where you left it: size, position and maximized, kept in window.json in the data folder.
+// A saved spot that's no longer on any screen (monitor unplugged) is dropped, keeping just the size.
+const WINDOW_FILE = path.join(app.getPath('userData'), 'window.json');
+function savedBounds() {
+	try {
+		const b = JSON.parse(fs.readFileSync(WINDOW_FILE, 'utf8'));
+		if (!(b.width >= 420 && b.height >= 500)) return null;
+		const area = screen.getDisplayMatching({ x: b.x | 0, y: b.y | 0, width: b.width, height: b.height }).workArea;
+		const onScreen = Number.isFinite(b.x) && Number.isFinite(b.y)
+			&& b.x < area.x + area.width - 100 && b.x + b.width > area.x + 100 && b.y >= area.y - 10 && b.y < area.y + area.height - 100;
+		const width = Math.min(b.width, area.width);
+		const height = Math.min(b.height, area.height);
+		return onScreen ? { x: b.x, y: b.y, width, height, maximized: !!b.maximized } : { width, height, maximized: !!b.maximized };
+	} catch {
+		return null;
+	}
+}
+function saveBounds() {
+	if (!win || win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
+	// while maximized, keep the normal size underneath, so un-maximizing next time goes back to it
+	const b = win.isMaximized() ? win.getNormalBounds() : win.getBounds();
+	try { fs.writeFileSync(WINDOW_FILE, JSON.stringify({ ...b, maximized: win.isMaximized() })); } catch { /* not important */ }
+}
+
 function createWindow() {
 	// a bigger first window on big screens (the interface scales up with it, see applyZoom)
 	const wa = screen.getPrimaryDisplay().workAreaSize;
+	const saved = savedBounds();
 	win = new BrowserWindow({
-		width: Math.min(wa.width, Math.max(1200, Math.round(wa.width * 0.7))),
-		height: Math.min(wa.height, Math.max(800, Math.round(wa.height * 0.8))),
+		width: saved?.width ?? Math.min(wa.width, Math.max(1200, Math.round(wa.width * 0.7))),
+		height: saved?.height ?? Math.min(wa.height, Math.max(800, Math.round(wa.height * 0.8))),
+		...(saved?.x != null ? { x: saved.x, y: saved.y } : {}),
 		minWidth: 420,
 		minHeight: 500,
 		title: 'Kettle',
@@ -91,8 +117,16 @@ function createWindow() {
 		webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
 	});
 	win.loadURL(url);
-	win.once('ready-to-show', () => { applyZoom(); win.show(); });
+	win.once('ready-to-show', () => {
+		applyZoom();
+		if (saved?.maximized) win.maximize();
+		win.show();
+	});
 	win.on('closed', () => { win = null; });
+	let boundsTimer = null;
+	const queueSave = () => { clearTimeout(boundsTimer); boundsTimer = setTimeout(saveBounds, 500); };
+	for (const ev of ['resize', 'move', 'maximize', 'unmaximize']) win.on(ev, queueSave);
+	win.on('close', saveBounds);
 	win.webContents.on('did-finish-load', applyZoom);
 	let resizeTimer = null;
 	win.on('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(applyZoom, 150); });
@@ -136,6 +170,7 @@ function createWindow() {
 // everything keeps running, and the tray icon builds a new window in about a second
 function toTray() {
 	if (!win) return;
+	saveBounds();
 	if (server.getConfig().freeMemoryInTray) {
 		setImmediate(() => { if (win) win.destroy(); });
 		setTimeout(trimMemory, 3000);

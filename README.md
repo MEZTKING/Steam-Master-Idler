@@ -37,6 +37,7 @@
 - **Developer mode:** a 🛠 Developer tab with a live, searchable log of everything the app and Steam do, plus system info.
 - **In-app updates:** a banner tells you when a new version is out. On Windows (installer) and Linux (AppImage), one click downloads it, checks it and restarts into it.
 - **Light on resources:** the window is closed completely while the app sits in the tray (Settings → *Free memory while in the tray*), and the page stops refreshing while it's hidden. *Lite mode* (on by default) turns off graphics acceleration and keeps the page's memory small. With *Start Kettle when I log in* it starts straight into the tray, without building the window at all.
+- **Opens where you left it:** the window's size, position and maximized state are remembered (in `window.json` in the data folder). If that spot is on a screen that's no longer connected, it opens centered at the same size.
 - **Scales to your screen:** *Interface size* is automatic by default: 100% in a normal window, growing up to 200% in a big or maximized one. Pick a fixed size, or use Ctrl + / Ctrl − (Ctrl 0 goes back to automatic).
 
 ## Settings
