@@ -36,7 +36,8 @@
 - **Backup & sync:** all of the app's settings backed up to your Google Drive, OneDrive, Dropbox or iCloud folder (or any folder, or a file), to restore on your next device.
 - **Developer mode:** a 🛠 Developer tab with a live, searchable log of everything the app and Steam do, plus system info.
 - **In-app updates:** a banner tells you when a new version is out. On Windows (installer) and Linux (AppImage), one click downloads it, checks it and restarts into it.
-- **Light on resources:** the window is closed completely while the app sits in the tray (Settings → *Free memory while in the tray*), and the page stops refreshing while it's hidden.
+- **Light on resources:** the window is closed completely while the app sits in the tray (Settings → *Free memory while in the tray*), and the page stops refreshing while it's hidden. *Lite mode* (on by default) turns off graphics acceleration and keeps the page's memory small. With *Start Kettle when I log in* it starts straight into the tray, without building the window at all.
+- **Scales to your screen:** *Interface size* is automatic by default: 100% in a normal window, growing up to 200% in a big or maximized one. Pick a fixed size, or use Ctrl + / Ctrl − (Ctrl 0 goes back to automatic).
 
 ## Settings
 
@@ -52,6 +53,9 @@ The idler never changes your online status unless you pick one under **Show me a
 |---|---|
 | Minimize to system tray | Minimizing or closing keeps idling in the tray. Off: closing quits. |
 | Free memory while in the tray | Closes the window completely while it's in the tray (about 100 MB less); opening it again takes a second. On by default. |
+| Start Kettle when I log in | Starts hidden in the tray when you log in to the computer (Windows, macOS and Linux). Same as the tray menu's *Start when I log in*. |
+| Lite mode | No graphics acceleration, a smaller memory limit for the window, and memory handed back while it's in the tray. On by default; a change applies the next time Kettle starts. |
+| Interface size | Automatic (grows with big windows) or 80% to 200%. Ctrl + / Ctrl − / Ctrl 0 change it too. |
 | Dark theme | Switch between dark and light. |
 | Show Steam username | Show your name in the top bar. |
 | Prevent computer from sleeping | Keeps the computer awake while idling. |
@@ -89,7 +93,8 @@ The first time you sign in, Kettle asks which tools you want (you can change it 
 
 - Only screenshots taken **after** you switch it on are uploaded automatically. **Choose from N older screenshots…** opens a picker with thumbnails grouped by game (newest first): tick single screenshots or a whole game, click one to see it full size (← → to browse, Space to select), then **Upload**. Any that Steam's own `screenshots.vdf` marks as uploaded aren't listed, and any Steam already has are skipped.
 - The panel shows what's going on: **Uploading** (the screenshot going up now, which part of it, and how far the run is), **Up next** (everything waiting, in order, and why: next, waiting for the game to close, will retry, Steam refuses this game), and **Uploaded** (everything uploaded, newest first).
-- Before sending anything it checks your Steam Cloud: a screenshot that's already there isn't sent again. **🔎 Find screenshots missing from Steam** compares every screenshot on your PC with your Steam Cloud (screenshots you uploaded in the Steam app count too): the ones already on Steam are counted as uploaded, and the rest are listed per game with an **Upload** button. This check also runs once after signing in.
+- Before sending anything it checks your Steam Cloud: a screenshot that's already there isn't sent again. **🔎 Find screenshots missing from Steam** compares every screenshot on your PC with your Steam Cloud (screenshots you uploaded in the Steam app count too): the ones already on Steam are counted as uploaded. The rest are put **on hold**: nothing is uploaded until you pick. A picker opens with them (all ticked), so you untick what you don't want and press **Upload**. With *Don't upload the ones I didn't pick* (on by default), the unticked ones are skipped for good; **Show skipped** brings them back to pick again. Close the picker without choosing and they stay on hold (**Pick which to upload** reopens it). A quiet version of this check runs once after signing in; it only marks what's already on Steam and holds nothing.
+- A notification tells you when an upload starts (how many, which games) and when each game's screenshots are done. Click it to open Kettle.
 - If Steam won't add a game's screenshots to your library (AccessDenied: the game isn't in your library, or is a demo, playtest or tool), that game is skipped instead of retried; **Retry** tries again.
 - Uploads go game by game and from oldest to newest: the game with the oldest waiting screenshot goes first, and each game's screenshots in the order they were taken. Each game is announced when it's done.
 - **Upload now** uploads everything waiting, even while the game is still running.

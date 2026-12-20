@@ -56,6 +56,8 @@ function create(ctx) {
 	st.count ??= 0;
 	st.deniedApps ??= {};   // appid -> { at, error }: Steam refuses screenshots for it, don't keep trying
 	st.names ??= {};        // appid -> store name, for games that aren't in your library
+	st.held ??= {};         // found by "Find missing": wait until you pick them (key -> true)
+	st.skipped ??= {};      // you chose not to upload these (key -> at)
 	// only screenshots taken after switching it on; older ones need "Upload older screenshots"
 	if (ctx.justEnabled || !st.baselineAt) { st.baselineAt = Date.now(); ctx.saveState(); }
 
@@ -166,7 +168,7 @@ function create(ctx) {
 			const dir = path.join(remote, d, 'screenshots');
 			for (const f of listDir(dir)) {
 				const key = `${appid}/${f.name}`;
-				if (st.uploaded[key]) continue;
+				if (st.uploaded[key] || st.held[key] || st.skipped[key]) continue;
 				if (steamDone.has(key)) { steamUploaded++; continue; }
 				const isNew = f.mtimeMs >= (st.baselineAt || Infinity);
 				if (!isNew && !st.queued[key]) { backlog++; continue; }
@@ -194,12 +196,25 @@ function create(ctx) {
 		try { dirs = fs.readdirSync(path.join(root, 'remote')).filter((x) => /^\d+$/.test(x) && Number(x) < NON_STEAM); } catch { /* none */ }
 		for (const d of dirs) {
 			const shots = listDir(path.join(root, 'remote', d, 'screenshots'))
-				.filter((f) => { const key = `${d}/${f.name}`; return !st.uploaded[key] && !st.queued[key] && !steamDone.has(key) && f.mtimeMs < (st.baselineAt || Infinity); })
+				.filter((f) => { const key = `${d}/${f.name}`; return !st.uploaded[key] && !st.queued[key] && !st.held[key] && !st.skipped[key] && !steamDone.has(key) && f.mtimeMs < (st.baselineAt || Infinity); })
 				.map((f) => ({ key: `${d}/${f.name}`, name: f.name, takenAt: (timeFromName(f.name) || f.mtimeMs / 1000) * 1000, size: f.size }))
 				.sort((a, b) => b.takenAt - a.takenAt);
 			if (shots.length) games.push({ appid: +d, game: gameName(+d), icon: ctx.gameIcon ? ctx.gameIcon(+d) : null, shots });
 		}
 		return games.sort((a, b) => b.shots[0].takenAt - a.shots[0].takenAt);
+	}
+
+	// screenshots "Find missing" put on hold for you to pick, grouped by game, newest first
+	function heldList() {
+		const games = new Map();
+		for (const s of allLocal()) {
+			if (!st.held[s.key] || st.uploaded[s.key]) continue;
+			if (!games.has(s.appid)) games.set(s.appid, { appid: s.appid, game: gameName(s.appid), icon: ctx.gameIcon ? ctx.gameIcon(s.appid) : null, shots: [] });
+			games.get(s.appid).shots.push({ key: s.key, name: s.name, takenAt: (timeFromName(s.name) || s.mtimeMs / 1000) * 1000, size: s.size });
+		}
+		const list = [...games.values()];
+		for (const g of list) g.shots.sort((a, b) => b.takenAt - a.takenAt);
+		return list.sort((a, b) => b.shots[0].takenAt - a.shots[0].takenAt);
 	}
 
 	// every screenshot on this PC (Steam games only)
@@ -215,7 +230,7 @@ function create(ctx) {
 
 	// Compare with what's really in your Steam Cloud (uploads by the Steam app count too): mark those as
 	// uploaded, and report what's missing. Returns null when Steam Cloud can't be listed.
-	async function checkSteam(force = false) {
+	async function checkSteam(force = false, hold = false) {
 		const files = await cloudFiles(force);
 		if (!files) return null;
 		const local = allLocal();
@@ -228,8 +243,13 @@ function create(ctx) {
 			found++;
 		}
 		if (found) ctx.saveState();
-		const missing = local.filter((s) => !st.uploaded[s.key] && !st.deniedApps[s.appid]);
+		const missing = local.filter((s) => !st.uploaded[s.key] && !st.deniedApps[s.appid] && !st.skipped[s.key]);
 		await resolveNames(missing.map((s) => s.appid));
+		// when you asked: nothing found goes up until you've picked it (the one uploading right now finishes)
+		if (hold) {
+			const cur = view.current?.key;
+			for (const s of missing) if (s.key !== cur) { st.held[s.key] = true; delete st.queued[s.key]; }
+		}
 		const games = {};
 		for (const s of missing) {
 			const g = (games[s.appid] ??= { appid: s.appid, game: gameName(s.appid), older: [], waiting: 0 });
@@ -237,7 +257,7 @@ function create(ctx) {
 		}
 		st.lastSteamCheck = { at: Date.now(), cloudFiles: files.size, local: local.length, found, missing: missing.length };
 		ctx.saveState();
-		return { ...st.lastSteamCheck, games: Object.values(games).map((g) => ({ ...g, missingCount: g.older.length + g.waiting })).sort((a, b) => b.missingCount - a.missingCount) };
+		return { ...st.lastSteamCheck, held: Object.keys(st.held).length, games: Object.values(games).map((g) => ({ ...g, missingCount: g.older.length + g.waiting })).sort((a, b) => b.missingCount - a.missingCount) };
 	}
 
 	function canRetry(key) {
@@ -303,6 +323,11 @@ function create(ctx) {
 		const games = byGameOrder(list.filter((s) => !st.deniedApps[s.appid]));
 		batch = games.flat();
 		await Promise.all([cloudFiles(), resolveNames(batch.map((s) => s.appid))]);
+		if (batch.length) {
+			const names = games.map((g) => gameName(g[0].appid));
+			const shown = names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
+			ctx.log(`📷 Uploading ${batch.length} screenshot${batch.length === 1 ? '' : 's'} to Steam (${shown})…`, true);
+		}
 		let already = 0;
 		let done = 0;
 		try {
@@ -314,6 +339,7 @@ function create(ctx) {
 				for (let i = 0; i < shots.length; i++) {
 					const s = shots[i];
 					if (!ctx.isLoggedIn()) { stop = true; break; }
+					if (st.held[s.key] || st.skipped[s.key]) { done++; continue; }   // put on hold while this run was going
 					view.current = { key: s.key, file: s.name, appid, game: gameName(appid), done: i, total: shots.length, gameNo: gi + 1, games: games.length, overall: done, overallTotal: list.length, step: 'image', startedAt: Date.now() };
 					done++;
 					try {
@@ -420,6 +446,8 @@ function create(ctx) {
 			uploaded: st.count,
 			failed,
 			lastSteamCheck: st.lastSteamCheck || null,
+			held: Object.keys(st.held).length,
+			skipped: Object.keys(st.skipped).length,
 			denied: Object.entries(st.deniedApps).map(([id, d]) => ({ appid: +id, game: gameName(+id), at: d.at })),
 			current: view.current,
 			busy,
@@ -471,7 +499,7 @@ function create(ctx) {
 			// picked screenshots: any on this PC that isn't uploaded (Steam's local list can be wrong)
 			const local = new Set(allLocal().map((x) => x.key));
 			const keys = Array.isArray(body?.keys) ? body.keys.filter((k) => local.has(k) && !st.uploaded[k] && !st.queued[k]) : [...older];
-			for (const key of keys) st.queued[key] = true;
+			for (const key of keys) { st.queued[key] = true; delete st.held[key]; delete st.skipped[key]; }
 			ctx.saveState();
 			const games = new Set(keys.map((k) => k.split('/')[0])).size;
 			ctx.log(`📷 Queued ${keys.length} older screenshot${keys.length === 1 ? '' : 's'} from ${games} game${games === 1 ? '' : 's'} for upload.`);
@@ -500,11 +528,34 @@ function create(ctx) {
 			if (!ctx.isLoggedIn()) throw new Error('Log in first');
 			await locate(true);
 			if (!root) throw new Error(view.error || "Couldn't find your Steam screenshots folder");
-			const r = await checkSteam(true);
+			const r = await checkSteam(true, true);
 			if (!r) throw new Error("Steam didn't list your Steam Cloud files. Try again in a minute.");
-			ctx.log(`📷 Checked Steam: ${r.found ? `${r.found} screenshot${r.found === 1 ? ' was' : 's were'} already on Steam (now marked uploaded). ` : ''}${r.missing ? `${r.missing} not on Steam yet.` : 'Everything is on Steam.'}`);
-			tick().catch(() => {});
+			ctx.log(`📷 Checked Steam: ${r.found ? `${r.found} screenshot${r.found === 1 ? ' was' : 's were'} already on Steam (now marked uploaded). ` : ''}${r.missing ? `${r.missing} not on Steam yet, waiting for you to pick which to upload.` : 'Everything is on Steam.'}`);
 			return r;
+		},
+		// the screenshots "Find missing" put on hold, for the picker
+		async 'GET held'() {
+			await locate(true);
+			if (!root) throw new Error(view.error || "Couldn't find your Steam screenshots folder");
+			return { games: heldList() };
+		},
+		// your pick: { upload: [keys], skip: [keys] }; anything left out stays on hold
+		'POST pick'(body) {
+			const upload = Array.isArray(body?.upload) ? body.upload.filter((k) => st.held[k]) : [];
+			const skip = Array.isArray(body?.skip) ? body.skip.filter((k) => st.held[k] && !upload.includes(k)) : [];
+			for (const k of upload) { delete st.held[k]; st.queued[k] = true; }
+			for (const k of skip) { delete st.held[k]; st.skipped[k] = Date.now(); }
+			ctx.saveState();
+			if (upload.length || skip.length) ctx.log(`📷 ${upload.length ? `Queued ${upload.length} screenshot${upload.length === 1 ? '' : 's'} for upload` : 'Nothing queued'}${skip.length ? `, skipped ${skip.length}` : ''}.`);
+			if (upload.length) tick(true).catch(() => {});
+			return { queued: upload.length, skipped: skip.length, held: Object.keys(st.held).length };
+		},
+		// skipped ones go back on hold, to pick again
+		'POST unskip'() {
+			for (const k of Object.keys(st.skipped)) st.held[k] = true;
+			st.skipped = {};
+			ctx.saveState();
+			return { held: Object.keys(st.held).length };
 		},
 		'POST retry-failed'() {
 			st.failed = {};

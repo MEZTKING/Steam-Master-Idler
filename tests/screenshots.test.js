@@ -164,6 +164,34 @@ test('"Find screenshots missing from Steam" marks what is in Steam Cloud and lis
 	assert.strictEqual(q.queued, 2, 'only the missing ones');
 });
 
+test('"Find missing" holds what it finds until you pick: picked ones upload, skipped ones never do', async (t) => {
+	const home = tempHome(t);
+	writeShot(home, 100, '20261101100000_1.jpg', { minutesAgo: 14_400 });   // older
+	writeShot(home, 100, '20261103100000_1.jpg', { minutesAgo: 5 });        // new: would upload on its own
+	writeShot(home, 300, '20261104100000_1.jpg', { minutesAgo: 5 });
+	setRunningApp(home, 0);
+	const storage = await storageServer(t);
+	const client = steam(storage);
+	const { tool, ctx } = makeTool(client);
+	t.after(() => tool.on.stop());
+	const r = await tool.routes['POST check-steam']();
+	assert.strictEqual(r.missing, 3);
+	assert.strictEqual(r.held, 3);
+	await tool.routes['POST upload-now']();
+	await wait(300);
+	assert.strictEqual(names(client, 'ClientUCMAddScreenshot').length, 0, 'nothing uploads before you pick');
+	const held = (await tool.routes['GET held']()).games.flatMap((g) => g.shots.map((x) => x.key));
+	assert.strictEqual(held.length, 3);
+	const p = await tool.routes['POST pick']({ upload: ['100/20261103100000_1.jpg'], skip: ['300/20261104100000_1.jpg'] });
+	assert.deepStrictEqual(p, { queued: 1, skipped: 1, held: 1 });
+	await until(() => ctx.state.uploaded['100/20261103100000_1.jpg']);
+	await tool.routes['POST upload-now']();
+	await wait(300);
+	assert.deepStrictEqual(names(client, 'ClientUCMAddScreenshot').map((x) => x.filename.split('/').pop()), ['20261103100000_1.jpg']);
+	assert.strictEqual(tool.snapshot().skipped, 1);
+	assert.ok(ctx.logs.some((m) => /Uploading 1 screenshot/.test(m)), 'announces the upload');
+});
+
 test('images are only served from the screenshots folder', async (t) => {
 	const home = tempHome(t);
 	writeShot(home, 100, '20261101100000_1.jpg');
