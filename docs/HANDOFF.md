@@ -1,7 +1,7 @@
 # Kettle: handoff notes
 
 Everything needed to pick up work on Kettle in a new session or on another account. Last
-updated after the **v1.13.1** release (2026-12-20).
+updated after the **v1.13.1** release (2026-12-20), plus the card idler fix.
 
 ## Where things are
 - **Repository:** https://github.com/MEZTKING/Steam-Master-Idler. The repo name is unchanged; the
@@ -91,7 +91,7 @@ App-wide features:
   - `cards.js`: the card idler's badge-page parsing.
   - `updater.js`, `settings-sync.js`, `debuglog.js`.
 - `src/mobile.js`, `android/`: the Android build (Node runtime in a WebView). `src/cli.js`: the CLI.
-- `tests/`: 45 node:test tests with a fake Steam. Run them with `npm test` (about 5 s).
+- `tests/`: 46 node:test tests with a fake Steam (`tests/fixtures/` holds sample Steam pages). Run them with `npm test` (about 5 s).
 - `docs/TESTING.md`: checklist for testing with a real Steam account.
 - `scripts/make-icons.js`: `npm run icons` renders every icon from `assets/src/icon.svg`.
 
@@ -137,13 +137,15 @@ App-wide features:
 - Toolchain: Node 20 in CI, Electron 33, steam-user 5.3.
 
 ## Open items
-1. **Card idler shows 0 badges** for the owner's account. Steam's badges page markup probably
-   changed.
-   - Since v1.9.0, `src/lib/cards.js` records the page shape (`pageShape`) in the debug log when a
-     large page gives 0 rows.
-   - Waiting for a debug report from v1.12.0: Developer mode → Save debug report, taken after
-     "Check drops".
-   - With that report, fix the parser and add a test.
+1. **Card idler showed 0 badges (fixed after v1.13.1).** Steam moved the `class="badge_row"`
+   attribute after `id`, `data-panel` and `role` on each badge row, so the old
+   `<div class="badge_row` match found nothing. `src/lib/cards.js` now matches the class token wherever
+   it sits (`BADGE_ROW` / `badgeRows`), and the Badges & boosters tool uses the same helper. Checked
+   against real public badges pages (December 2026) and covered by `tests/fixtures/badges-2026-12.html`.
+   - Still to confirm with the owner's own account: the "N card drops remaining" text only shows to
+     the signed-in owner, so it's read from `progress_info_bold` with a fallback to the whole row.
+   - If it breaks again, `pageShape` in the debug log (Save debug report after "Check drops") shows
+     how the page is built.
 2. **Needs the owner:** code signing (Windows and macOS), and store listings (winget, Flathub,
    F-Droid).
 3. **Deferred cleanup:** split `public/index.html` (about 3,100 lines) and `src/server.js` (about

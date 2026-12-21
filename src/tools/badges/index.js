@@ -7,6 +7,7 @@
 // Read-only: it never crafts, buys or spends gems.
 
 const { webRequest } = require('../../lib/web');
+const { badgeRows } = require('../../lib/cards');
 
 const CHECK_MS = 6 * 3_600_000;
 const decode = (s) => String(s)
@@ -16,7 +17,7 @@ const decode = (s) => String(s)
 // one badges page -> { badges: [...], pages }
 function parseBadges(html) {
 	const badges = [];
-	for (const chunk of html.split(/<div class="badge_row[ "]/).slice(1)) {
+	for (const chunk of badgeRows(html)) {
 		const appid = +(chunk.match(/\/gamecards\/(\d+)/)?.[1] || 0);
 		if (!appid) continue;
 		const foil = /\/gamecards\/\d+\/?\?border=1/.test(chunk);
