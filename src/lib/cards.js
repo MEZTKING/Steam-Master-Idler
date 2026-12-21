@@ -8,6 +8,23 @@ const decode = (s) => s
 	.replace(/&quot;/g, '"').replace(/&reg;/g, '®').replace(/&trade;/g, '™').replace(/&copy;/g, '©').replace(/&#0?39;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n))
 	.trim();
 
+// Start of one badge's row. Steam used to open it with `<div class="badge_row ...">`; since late
+// 2026 the class comes after other attributes (`<div id="badge_gamebadge_..." data-panel="..."
+// role="button" class="badge_row is_link">`), so match the class token wherever it sits.
+// (badge_row_inner, badge_row_overlay and the like are other elements, not rows.)
+const BADGE_ROW = /<div\b[^>]*?\sclass="(?:[^"]*\s)?badge_row(?=[\s"])[^"]*"[^>]*>/g;
+
+// Split a badges page into one chunk of HTML per badge row.
+const badgeRows = (html) => html.split(BADGE_ROW).slice(1);
+const countBadgeRows = (html) => (html.match(BADGE_ROW) || []).length;
+
+// "3 card drops remaining" -> 3; "No card drops remaining" or nothing -> 0
+function dropsIn(chunk) {
+	const progress = chunk.match(/class="progress_info_bold"[^>]*>([^<]*)</)?.[1] ?? chunk;
+	const n = progress.match(/(\d+)\s+card drops?\s+remaining/i);
+	return n ? parseInt(n[1], 10) : 0;
+}
+
 // Who steamcommunity.com thinks is viewing the page: 'match' (us), 'loggedOut', 'other' or 'unknown'.
 function pageLogin(html, steamID64) {
 	const m = html.match(/g_steamID\s*=\s*(false|"(\d+)")/);
@@ -22,12 +39,10 @@ function parseBadgesPage(html, steamID64) {
 	if (login === 'loggedOut') throw new Error('Not logged in to steamcommunity.com (Steam rejected the web session)');
 	if (login === 'other') throw new Error('steamcommunity.com is logged in as a different account');
 	const games = [];
-	for (const chunk of html.split(/<div class="badge_row[ "]/).slice(1)) {
+	for (const chunk of badgeRows(html)) {
 		const appid = chunk.match(/\/gamecards\/(\d+)/)?.[1];
 		if (!appid) continue;  // not a game badge (events, community badges, ...)
-		const progress = chunk.match(/class="progress_info_bold"[^>]*>([^<]*)</)?.[1] || '';
-		const n = progress.match(/(\d+)\s+card drops?\s+remaining/i);
-		const dropsLeft = n ? parseInt(n[1], 10) : 0;
+		const dropsLeft = dropsIn(chunk);
 		const name = decode(chunk.match(/class="badge_title"[^>]*>([^<]*)/)?.[1] || `App ${appid}`);
 		games.push({ appid: parseInt(appid, 10), name, dropsLeft });
 	}
@@ -62,7 +77,7 @@ async function fetchPage(steamID64, cookies, page, trace) {
 		const html = await res.text();
 		entry.bytes = html.length;
 		entry.login = pageLogin(html, steamID64);
-		entry.badgeRows = (html.match(/<div class="badge_row[ "]/g) || []).length;
+		entry.badgeRows = countBadgeRows(html);
 		// nothing recognised on a full-sized page: Steam probably changed the page. Record how the
 		// page is built (class names, link shapes, embedded data), never its text, so it can be fixed.
 		if (!entry.badgeRows && html.length > 50_000) entry.shape = pageShape(html);
@@ -108,4 +123,4 @@ async function fetchCardDrops(steamID64, cookies) {
 	}
 }
 
-module.exports = { fetchCardDrops, parseBadgesPage };
+module.exports = { fetchCardDrops, parseBadgesPage, badgeRows, dropsIn };

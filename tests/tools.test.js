@@ -222,3 +222,20 @@ test('backups: playtime files and screenshots copied once', async (t) => {
 	assert.match(fs.readFileSync(path.join(out, dated[0], 'playtime.csv'), 'utf8'), /^appid,name,minutes,hours,last_played\n10,Game: One,90,1.5,/);
 	assert.ok(fs.existsSync(path.join(out, 'screenshots', 'Game_ One', '20261101100000_1.jpg')));
 });
+
+test('card idler: reads the badges page as Steam builds it since late 2026 (class after id/data-panel/role)', () => {
+	const html = fs.readFileSync(path.join(__dirname, 'fixtures', 'badges-2026-12.html'), 'utf8');
+	const { parseBadgesPage } = require('../src/lib/cards');
+	const { games, pages } = parseBadgesPage(html, '76561198000000001');
+	assert.deepStrictEqual(games.map((g) => [g.appid, g.name, g.dropsLeft]), [[5612210, 'Winter Sale 2026', 0], [440, 'Team Fortress 2', 3], [620, 'Portal 2', 0]]);
+	assert.strictEqual(pages, 3);
+	assert.throws(() => parseBadgesPage(html, '76561198000000002'), /different account/);
+	// the old markup (class first) still works
+	const old = '<div class="badge_row is_link"><a href="https://steamcommunity.com/id/me/gamecards/30/"></a><div class="badge_title">Other</div><span class="progress_info_bold">2 card drops remaining</span></div>';
+	assert.deepStrictEqual(parseBadgesPage(old).games.map((g) => [g.appid, g.dropsLeft]), [[30, 2]]);
+
+	const { parseBadges } = require('../src/tools/badges');
+	const { badges } = parseBadges(html);
+	assert.deepStrictEqual(badges.map((b) => [b.appid, b.name, b.level, b.owned, b.total, b.drops, b.craftable]),
+		[[5612210, 'Winter Sale 2026', 1, null, null, 0, false], [440, 'Team Fortress 2', 0, 2, 9, 3, false], [620, 'Portal 2', 2, 8, 8, 0, true]]);
+});
